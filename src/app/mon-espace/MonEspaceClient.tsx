@@ -13,7 +13,7 @@ import { PasswordInput } from "@/components/PasswordInput"
 
 const WALLET_IMG = "https://res.cloudinary.com/dbkpvp9ts/image/upload/v1776714727/PANDA_WALLET.jpg"
 // BUG B — labels classe scolaires + créneaux pandattitude
-const CL: Record<string, string> = { maternelle: "Maternelle", primaire: "Primaire", college: "Collège", lycee: "Lycée", prof: "Prof/Équipe", mercredi: "Mercredi", vendredi: "Vendredi", samedi: "Samedi" }
+const CL: Record<string, string> = { maternelle: "Maternelle", primaire: "Primaire", college: "Collège", lycee: "Lycée", prof: "Prof/Équipe", mercredi: "Mercredi", vendredi: "Vendredi", samedi: "Samedi", famille: "Famille · repas" }
 const SG_LABELS: Record<string, string> = { ecole_la_patience: "École", pandattitude: "Pandattitude", panda_guest: "Panda Guest" }
 const TX_LABELS: Record<string, { label: string; color: string }> = {
   credit_purchase: { label: "Recharge", color: "#166534" },
@@ -51,6 +51,8 @@ export function MonEspaceClient({ account, profils, wallet, walletTransactions, 
   const initialTab = searchParams.get("tab") === "wallet" ? "wallet" : searchParams.get("tab") === "compte" ? "compte" : "profils"
   const [tab, setTab] = useState<"profils" | "wallet" | "compte">(initialTab)
   const [showAddProfil, setShowAddProfil] = useState(false)
+  // PS-31 — ajout d'un membre de la famille non inscrit (frère, sœur, parent) : classe 'famille'.
+  const [newFamille, setNewFamille] = useState(false)
   const [newPrenom, setNewPrenom] = useState("")
   const [newNom, setNewNom] = useState("")
   const [newClasse, setNewClasse] = useState("")
@@ -245,10 +247,13 @@ export function MonEspaceClient({ account, profils, wallet, walletTransactions, 
     try {
       const res = await fetch("/api/profils", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prenom: newPrenom.trim(), nom: newNom.trim(), classe: newClasse || null, notes_allergies: newAllergies.trim() || null }),
+        body: JSON.stringify({ prenom: newPrenom.trim(), nom: newNom.trim(), classe: newFamille ? "famille" : (newClasse || null), notes_allergies: newAllergies.trim() || null }),
       })
       if (res.ok) window.location.reload()
-      else alert("Erreur lors de l'ajout")
+      else {
+        const j = await res.json().catch(() => null)
+        alert(j?.error || "Erreur lors de l'ajout")
+      }
     } catch { alert("Erreur réseau") }
     setSaving(false)
   }
@@ -533,25 +538,39 @@ export function MonEspaceClient({ account, profils, wallet, walletTransactions, 
           )}
 
           {!showAddProfil ? (
-            <button onClick={() => setShowAddProfil(true)} className="w-full h-12 rounded-xl font-semibold border border-dashed text-sm"
-              style={{ borderColor: "var(--accent)", color: "var(--accent)" }}>
-              {eleves && eleves.length > 0 ? "+ Ajouter un enfant hors liste" : "+ Ajouter un enfant"}
-            </button>
+            <div className="space-y-2">
+              <button onClick={() => { setNewFamille(false); setShowAddProfil(true) }} className="w-full h-12 rounded-xl font-semibold border border-dashed text-sm"
+                style={{ borderColor: "var(--accent)", color: "var(--accent)" }}>
+                {eleves && eleves.length > 0 ? "+ Ajouter un enfant hors liste" : "+ Ajouter un enfant"}
+              </button>
+              {/* PS-31 — repas pour un membre de la famille non inscrit (réservé aux familles avec un enfant inscrit) */}
+              {account.source_group === "pandattitude" && profils.some((p) => p.type_profil === "eleve" && p.active && p.classe && p.classe !== "famille") && (
+                <button onClick={() => { setNewFamille(true); setNewClasse(""); setShowAddProfil(true) }} className="w-full min-h-12 rounded-xl font-semibold border border-dashed text-sm px-3"
+                  style={{ borderColor: "var(--accent)", color: "var(--accent)" }}>
+                  + Ajouter un frère, une sœur ou un parent
+                </button>
+              )}
+            </div>
           ) : (
             <div className="rounded-xl border p-4 space-y-3" style={{ borderColor: "var(--accent)", background: "var(--card)" }}>
-              <h3 className="font-bold text-sm">Nouveau profil</h3>
+              <h3 className="font-bold text-sm">{newFamille ? "Membre de la famille" : "Nouveau profil"}</h3>
+              {newFamille && (
+                <p className="text-xs" style={{ color: "var(--ink-soft)" }}>
+                  Frère, sœur ou parent qui n&apos;est pas inscrit au cours : vous pourrez commander son repas en même temps que celui de votre enfant.
+                </p>
+              )}
               <div>
                 <label className="text-xs font-medium" style={{ color: "var(--ink-soft)" }}>Prénom</label>
-                <input type="text" value={newPrenom} onChange={e => setNewPrenom(e.target.value)} placeholder="Prénom de l'enfant"
+                <input type="text" value={newPrenom} onChange={e => setNewPrenom(e.target.value)} placeholder={newFamille ? "Prénom" : "Prénom de l'enfant"}
                   className="w-full mt-1 h-10 px-3 rounded-lg border text-sm" style={{ borderColor: "var(--border)" }} />
               </div>
               <div>
                 <label className="text-xs font-medium" style={{ color: "var(--ink-soft)" }}>Nom</label>
-                <input type="text" value={newNom} onChange={e => setNewNom(e.target.value)} placeholder="Nom de l'enfant"
+                <input type="text" value={newNom} onChange={e => setNewNom(e.target.value)} placeholder={newFamille ? "Nom" : "Nom de l'enfant"}
                   className="w-full mt-1 h-10 px-3 rounded-lg border text-sm" style={{ borderColor: "var(--border)" }} />
               </div>
               {/* BUG B — dropdown contextualisé selon metier du compte */}
-              {(() => {
+              {!newFamille && (() => {
                 const sg = account.source_group
                 const isEcole = sg === "ecole_la_patience"
                 const isPanda = sg === "pandattitude"

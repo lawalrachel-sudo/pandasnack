@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createServerSupabase as createClient } from "@/lib/supabase/server"
 import { notifyNewOrder } from "@/lib/notify"
+import { checkGouterStock } from "@/lib/gouters-server"
 
 // POST /api/checkout-onsite — §7 : confirmation "Payer sur place (CB/espèces)"
 // Réservé aux comptes pandattitude. La commande part en cuisine SANS paiement en ligne :
@@ -27,6 +28,10 @@ export async function POST(req: NextRequest) {
     if (account.source_group !== "pandattitude") {
       return NextResponse.json({ error: "Paiement sur place non disponible" }, { status: 403 })
     }
+
+    // PS-31 — goûters précommandés : stock encore suffisant au moment du paiement ?
+    const manque = await checkGouterStock(supabase, orderIds)
+    if (manque) return NextResponse.json({ error: `Plus assez de stock pour « ${manque} ». Retire-le du panier.`, code: "STOCK" }, { status: 400 })
 
     // PS-06d — on note l'état AVANT confirmation pour ne notifier QUE les commandes
     // réellement transitionnées vers on_site (une re-confirmation « payer sur place »

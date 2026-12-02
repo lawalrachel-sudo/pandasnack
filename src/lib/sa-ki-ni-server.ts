@@ -2,7 +2,7 @@
 // admin. Lectures via service_role (routes authentifiées) ; la fenêtre et la dispo sont calculées
 // avec la logique pure src/lib/sa-ki-ni.ts. Gating parent : compte pandattitude + enfant inscrit.
 import { martiniqueToday } from "./caisse-date"
-import { shouldShowSaKiNiHero, remainingPortions } from "./sa-ki-ni"
+import { shouldShowSaKiNiHero, remainingPortions, SA_KI_NI_PUBLIC_ACTIF } from "./sa-ki-ni"
 
 export interface SaKiNiHeroItem {
   catalog_item_id: string
@@ -38,6 +38,7 @@ async function pandattitudeSlot(admin: any, date: string) {
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function getSaKiNiHero(authed: any, admin: any): Promise<SaKiNiHero | null> {
+  if (!SA_KI_NI_PUBLIC_ACTIF) return null  // PS-31 — désactivé côté public
   const { data: { user } } = await authed.auth.getUser()
   if (!user) return null
   const { data: account } = await admin.from("accounts").select("id, source_group").eq("auth_user_id", user.id).maybeSingle()

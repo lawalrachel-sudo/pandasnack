@@ -4,6 +4,7 @@ import { InfoParentsBanner } from "@/components/InfoParentsBanner"
 import { StageHero } from "@/components/StageHero"
 import { getSupabaseAdmin } from "@/lib/supabase/admin"
 import { getStageDisplay } from "@/lib/stage-server"
+import { cutoffPhrase } from "@/lib/cutoff"
 
 export const dynamic = "force-dynamic"
 
@@ -12,6 +13,15 @@ export default async function Home() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const admin: any = getSupabaseAdmin()
   const stage = await getStageDisplay(admin)
+
+  // PS-31 — heure limite LUE sur le prochain créneau ouvert (orders_cutoff_at), jamais en dur.
+  const nowIso = new Date().toISOString()
+  const { data: nextSlot } = admin
+    ? await admin.from("service_slots").select("service_date, orders_cutoff_at")
+        .eq("active", true).eq("target_source_group", "pandattitude").neq("day_type", "devoirs")
+        .gt("orders_cutoff_at", nowIso).order("service_date").limit(1).maybeSingle()
+    : { data: null }
+  const cutoffInfo = nextSlot ? cutoffPhrase(nextSlot.orders_cutoff_at, nextSlot.service_date) : null
 
   return (
     <div className="flex flex-col flex-1 items-center justify-center px-6 py-16">
@@ -29,8 +39,8 @@ export default async function Home() {
         Sandwichs, croques, pasta box, salades et boissons maison.
       </p>
 
-      {/* PS-04 — Info parents (commande la veille avant 22h), visible à chaque visite */}
-      <div className="w-full mb-4"><InfoParentsBanner /></div>
+      {/* PS-04 / PS-31 — Info parents : heure limite lue sur le prochain créneau ouvert */}
+      <div className="w-full mb-4"><InfoParentsBanner phrase={cutoffInfo} /></div>
 
       <div className="flex flex-col gap-3 w-full max-w-xs">
         <Link

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createServerSupabase as createClient } from "@/lib/supabase/server"
+import { isBeforeCutoff, cutoffPassedMessage } from "@/lib/cutoff"
 
 // POST /api/save-order
 // Saves cart as a draft order (status: pending_payment, payment_method: draft)
@@ -34,17 +35,13 @@ export async function POST(req: NextRequest) {
     // Vérifier heure limite de commande
     const { data: slot } = await supabase
       .from("service_slots")
-      .select("id, orders_cutoff_at")
+      .select("id, service_date, orders_cutoff_at")
       .eq("id", slotId)
       .single()
 
-    if (slot?.orders_cutoff_at) {
-      const cutoff = new Date(slot.orders_cutoff_at)
-      if (new Date() >= cutoff) {
-        return NextResponse.json({
-          error: "L'heure limite de commande pour ce jour est passée (veille 22h). Cette commande n'est plus disponible."
-        }, { status: 400 })
-      }
+    // PS-31 — règle unique (src/lib/cutoff.ts) ; message dérivé de orders_cutoff_at du créneau.
+    if (slot && !isBeforeCutoff(slot.orders_cutoff_at)) {
+      return NextResponse.json({ error: cutoffPassedMessage(slot.orders_cutoff_at, slot.service_date) }, { status: 400 })
     }
 
     // PS-01 — sécurité serveur (AVANT insert order) : tout article à la carte ou plat de formule

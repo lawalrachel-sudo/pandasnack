@@ -4,6 +4,7 @@ import { useState, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { Navbar } from "@/components/Navbar"
+import { cutoffWhen } from "@/lib/cutoff"
 
 // ============================================================================
 // TYPES
@@ -184,7 +185,7 @@ export function CheckoutClient({ order, items, wallet, account, cutoffPassed, wa
             Heure limite dépassée
           </h1>
           <p className="text-sm mb-6" style={{ color: "var(--ink-soft)" }}>
-            {`La commande pour le ${serviceDate ? fmtDate(serviceDate) : "ce jour"} ne peut plus être payée. L'heure limite était hier à 20h.`}
+            {`La commande pour le ${serviceDate ? fmtDate(serviceDate) : "ce jour"} ne peut plus être payée${(() => { const w = cutoffWhen(order.service_slots?.orders_cutoff_at, serviceDate); return w ? ` (commandes ouvertes ${w})` : "" })()}.`}
           </p>
           <Link href="/commander"
             className="inline-block px-6 py-3 rounded-xl text-white font-semibold"

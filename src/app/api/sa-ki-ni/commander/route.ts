@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createServerSupabase } from "@/lib/supabase/server"
 import { notifyNewOrder } from "@/lib/notify"
+import { SA_KI_NI_PUBLIC_ACTIF, SA_KI_NI_DESACTIVE_MSG } from "@/lib/sa-ki-ni"
 
 export const dynamic = "force-dynamic"
 
@@ -34,6 +35,8 @@ export async function POST(req: NextRequest) {
   const authed: any = await createServerSupabase()
   const { data: { user } } = await authed.auth.getUser()
   if (!user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 })
+  // PS-31 — SA KI NI désactivé côté public : refus propre, aucune écriture.
+  if (!SA_KI_NI_PUBLIC_ACTIF) return NextResponse.json({ error: SA_KI_NI_DESACTIVE_MSG, code: "SKN_DESACTIVE" }, { status: 410 })
 
   const body = await req.json().catch(() => null)
   const slotId: string | undefined = body?.slotId

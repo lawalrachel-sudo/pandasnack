@@ -150,3 +150,24 @@ describe("destinationApresAuth", () => {
     expect(destinationApresAuth(ONBOARDE, undefined)).toBe(DEST_PROFILS)
   })
 })
+
+import { destinationApresAuth as dest31, profilCommandable as cmd31 } from "./profil-gate"
+import { isArchivable as arch31 } from "./account-archive"
+describe("PS-31 — membre de la famille (classe 'famille')", () => {
+  const acc = { source_group: "pandattitude", telephone: "0696", cgu_accepted_at: "2026-09-01" }
+  const enfant = { active: true, metier: "pandattitude", type_profil: "eleve", classe: "samedi" }
+  const frere = { active: true, metier: "pandattitude", type_profil: "eleve", classe: "famille" }
+  it("profil famille commandable (repas)", () => {
+    expect(cmd31(frere, "pandattitude")).toBe(true)
+  })
+  it("enfant inscrit + membre de la famille → /commander", () => {
+    expect(dest31(acc, [enfant, frere])).toBe("/commander")
+  })
+  it("membre de la famille SEUL → pas de commande (il faut un enfant inscrit)", () => {
+    expect(dest31(acc, [frere])).toBe("/mon-espace?tab=profils")
+  })
+  it("un profil famille ne garde pas un compte actif à lui seul (archivage)", () => {
+    expect(arch31({ is_admin: false, is_test: false }, [frere])).toBe(true)
+    expect(arch31({ is_admin: false, is_test: false }, [enfant, frere])).toBe(false)
+  })
+})

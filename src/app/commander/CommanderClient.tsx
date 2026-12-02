@@ -10,7 +10,9 @@ import { HeaderMetier } from "@/components/HeaderMetier"
 import { sauceCheckboxApplies, setSauceInNotes, setBubbleInNotes } from "@/lib/menu-options"
 import { bubbleChoiceLabel } from "@/lib/bubble-stock"
 import { visForSource as visForSourceShared, isMenuPlatSku, visForDevoirs } from "@/lib/visibility"
-import { RENTREE_BANNER, STAGE_HORAIRES, SECTION_LABELS, SNACK_SECTION, HOWTO_STEPS, HOWTO_TITLE, HOWTO_PILL } from "@/lib/banner"
+import { buildGouterCards, gouterSlotOk, gouterStockLeft, GOUTER_PHRASE, GOUTER_SECTION } from "@/lib/gouters"
+import { RENTREE_BANNER, stageHoraires, howtoCutoffText, SECTION_LABELS, SNACK_SECTION, HOWTO_STEPS, HOWTO_TITLE, HOWTO_PILL } from "@/lib/banner"
+import { cutoffPhrase, cutoffWhen } from "@/lib/cutoff"
 import { InfoParentsBanner } from "@/components/InfoParentsBanner"
 import { profilCommandable } from "@/lib/profil-gate"
 import { SaKiNiHero, type SaKiNiHeroData } from "@/components/SaKiNiHero"
@@ -24,7 +26,7 @@ import { pickHero } from "@/lib/hero-priority"
 type SourceGroup = "ecole_la_patience" | "pandattitude" | "panda_guest" | "panda_devoirs"
 type Metier = "ecole" | "pandattitude" | "panda_guest"
 // BUG B — classe = scolaire OU créneau pandattitude (mer/ven/sam) OU null pour panda_guest
-type Classe = "maternelle" | "primaire" | "college" | "lycee" | "prof" | "mercredi" | "vendredi" | "samedi" | "stage"
+type Classe = "maternelle" | "primaire" | "college" | "lycee" | "prof" | "mercredi" | "vendredi" | "samedi" | "stage" | "famille"
 
 interface CatalogItem {
   id: string; sku: string | null; code: string | null; name: string
@@ -35,6 +37,7 @@ interface CatalogItem {
   coming_soon?: boolean | null  // PS-01 — visible mais non sélectionnable (badge « Bientôt disponible ! »)
   sellable_devoirs?: boolean | null; sellable_comptoir?: boolean | null; parent_id?: string | null  // PS-10b
   sellable_stage?: boolean | null  // PS-16 — carte stage (froide)
+  stock_qty?: number | null  // PS-31 — stock comptoir (null = non suivi)
 }
 interface Category { id: string; name: string; emoji: string | null; sort_order: number; morning_available: boolean | null; catalog_items: CatalogItem[] }
 interface MenuFormula { id: string; code: string; name: string; description: string | null; price_cents: number; image_url: string | null; emoji: string | null; active: boolean; sort_order: number }
@@ -43,7 +46,7 @@ interface Profil { id: string; account_id: string; prenom: string; classe: Class
 interface Account { id: string; nom_compte: string; email: string; source_group: SourceGroup | null; source_detail: string | null }
 interface Wallet { balance_cents: number }
 interface DeliveryPoint { id: string; name: string; address: string | null; delivery_time_local: string | null }
-interface Slot { id: string; service_date: string; day_type: string; active: boolean; morning_delivery: boolean | null; target_source_group: SourceGroup | null; delivery_points: DeliveryPoint | null }
+interface Slot { id: string; service_date: string; day_type: string; active: boolean; morning_delivery: boolean | null; target_source_group: SourceGroup | null; delivery_points: DeliveryPoint | null; orders_cutoff_at?: string | null }
 
 // CartItem type is now imported from @/lib/cart-context
 
@@ -84,8 +87,8 @@ function skuCat(sku: string): string | null {
   return null
 }
 // BUG B — labels classe pour 3 métiers (scolaire + créneaux pandattitude)
-const CL: Record<string, string> = { maternelle: "Mat.", primaire: "Prim.", college: "Coll.", lycee: "Lyc.", prof: "Prof", mercredi: "Mer.", vendredi: "Ven.", samedi: "Sam.", stage: "Stage" }
-const CLF: Record<string, string> = { maternelle: "Maternelle", primaire: "Primaire", college: "Collège", lycee: "Lycée", prof: "Prof/Équipe", mercredi: "Mercredi", vendredi: "Vendredi", samedi: "Samedi", stage: "Stage" }
+const CL: Record<string, string> = { maternelle: "Mat.", primaire: "Prim.", college: "Coll.", lycee: "Lyc.", prof: "Prof", mercredi: "Mer.", vendredi: "Ven.", samedi: "Sam.", stage: "Stage", famille: "Famille" }
+const CLF: Record<string, string> = { maternelle: "Maternelle", primaire: "Primaire", college: "Collège", lycee: "Lycée", prof: "Prof/Équipe", mercredi: "Mercredi", vendredi: "Vendredi", samedi: "Samedi", stage: "Stage", famille: "Famille" }
 // Mapping account.source_group → profil.metier (compat ascendante)
 function sgToMetier(sg: string | null | undefined): Metier {
   if (sg === "ecole_la_patience") return "ecole"
@@ -576,6 +579,18 @@ export function CommanderClient({ account, profils, wallet, categories, menuForm
     setAlcTopOpen(false)
   }
 
+  // PS-31 — Goûters / snacks comptoir en précommande (variantes + stock existant). Jours de cours
+  // seulement (ni Devoirs, ni stage). Le serveur (/api/order-item) refait tous les contrôles.
+  const gouterCards = useMemo(
+    () => buildGouterCards(categories.flatMap((c) => c.catalog_items || [])),
+    [categories]
+  )
+  const showGouters = !!selectedSlot && gouterSlotOk(selectedSlot.day_type) && gouterCards.length > 0
+  function addGouter(item: CatalogItem, label: string) {
+    if (gouterStockLeft(item.stock_qty, 0) === 0) return
+    addToCartAsync({ catalogItemId: item.id, selectedToppings: [], notes: label }, label)
+  }
+
   const showALC = !(isMaternelle && sg === "ecole_la_patience")
   const dateLabel = selectedSlot ? fmtDate(selectedSlot.service_date) : ""
   const bentoToupitiFormula = visFormulas.find((f) => f.code === "BENTO_TOUPITI")
@@ -601,11 +616,11 @@ export function CommanderClient({ account, profils, wallet, categories, menuForm
       <section aria-label="Rentrée" className="px-4 pt-2 pb-4">
         <div className="rounded-2xl px-4 py-4 text-center" style={{ background: "var(--accent)", color: "var(--ink-on-accent)", boxShadow: "0 2px 16px var(--shadow)" }}>
           <h2 className="font-display font-semibold text-lg leading-snug">{RENTREE_BANNER.title}</h2>
-          <p className="text-sm mt-1.5 opacity-95">{stageWeekNow ? STAGE_HORAIRES : RENTREE_BANNER.subtitle}</p>
+          <p className="text-sm mt-1.5 opacity-95">{stageWeekNow ? stageHoraires(cutoffWhen(selectedSlot?.orders_cutoff_at, selectedSlot?.service_date)) : RENTREE_BANNER.subtitle}</p>
         </div>
       </section>
-      {/* PS-04 — Info parents (commande la veille avant 22h), juste sous le bandeau horaires */}
-      <InfoParentsBanner />
+      {/* PS-04 / PS-31 — Info parents : heure limite LUE sur le créneau choisi (orders_cutoff_at) */}
+      <InfoParentsBanner phrase={cutoffPhrase(selectedSlot?.orders_cutoff_at, selectedSlot?.service_date)} />
       <section aria-label="Aide" className="px-4 pb-4">
         {/* PS-02 — pilule discrète de rappel du toast pédagogique, à droite sous le bandeau */}
         <div className="flex justify-end">
@@ -625,7 +640,7 @@ export function CommanderClient({ account, profils, wallet, categories, menuForm
               {HOWTO_STEPS.map((st) => (
                 <li key={st.text} className={`howto-row${st.key ? " is-key" : ""}`}>
                   <span className="howto-icon" aria-hidden="true">{st.icon}</span>
-                  <span>{st.text}</span>
+                  <span>{st.cutoff ? howtoCutoffText(cutoffPhrase(selectedSlot?.orders_cutoff_at, selectedSlot?.service_date)) : st.text}</span>
                 </li>
               ))}
             </ol>
@@ -936,6 +951,53 @@ export function CommanderClient({ account, profils, wallet, categories, menuForm
                 isMenuOnly={false} allergens={item.allergens}
                 comingSoon={!!item.coming_soon} onSelect={addItem} />
             ))}
+          </div>
+        </section>
+      )}
+
+      {/* PS-31 — Le goûter : articles du comptoir réservés et réglés à l'avance. */}
+      {showGouters && (
+        <section className="px-4 mt-8" aria-label={GOUTER_SECTION.title}>
+          <h2 className="font-semibold text-lg mb-0.5" style={{ color: "var(--ink)" }}>{GOUTER_SECTION.emoji} {GOUTER_SECTION.title}</h2>
+          <p className="text-sm mb-1" style={{ color: "var(--ink)" }}>{GOUTER_PHRASE}</p>
+          <p className="text-xs mb-2" style={{ color: "var(--ink-soft)" }}>Pour {selectedProfil?.prenom ?? "toi"}</p>
+          <div className="pgrid">
+            {gouterCards.map(({ item, variants }) => {
+              if (variants.length === 0) {
+                // Épuisé (stock suivi à 0) → non proposé (le badge « Bientôt » serait trompeur).
+                if (gouterStockLeft(item.stock_qty, 0) === 0) return null
+                return (
+                  <ProductCard key={item.id} id={item.id} name={item.name} description={item.description}
+                    priceCents={item.price_alone_cents} imageUrl={item.image_url} emoji={item.emoji}
+                    isMenuOnly={false} allergens={item.allergens}
+                    onSelect={() => addGouter(item, item.name)} />
+                )
+              }
+              return (
+                <div key={item.id} className="rounded-2xl p-3 flex flex-col gap-2" style={{ background: "var(--card)", border: "1px solid var(--border)" }}>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="font-semibold text-sm" style={{ color: "var(--ink)" }}>{item.name}</p>
+                    <p className="text-sm font-semibold whitespace-nowrap" style={{ color: "var(--accent)" }}>{fmtPrice(item.price_alone_cents ?? 0)}</p>
+                  </div>
+                  {item.allergens && item.allergens.length > 0 && (
+                    <p className="text-xs" style={{ color: "var(--ink-soft)" }}>Allergènes : {item.allergens.join(" · ")}</p>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {variants.map((v) => {
+                      const epuise = gouterStockLeft(v.stock_qty, 0) === 0
+                      return (
+                        <button key={v.id} type="button" disabled={epuise || addInFlight}
+                          onClick={() => addGouter(v, `${item.name} · ${v.name}`)}
+                          className="min-h-11 px-3 rounded-full text-sm font-semibold border disabled:opacity-50"
+                          style={{ borderColor: "var(--accent)", color: "var(--accent)" }}>
+                          {epuise ? `${v.name} · épuisé` : `+ ${v.name}`}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )
+            })}
           </div>
         </section>
       )}

@@ -78,7 +78,7 @@ export default async function CGVPage() {
           <p className="text-sm mb-3">
             Le solde règle : les repas précommandés (dans la limite de l&apos;heure limite de commande indiquée
             pour chaque service) et les achats au comptoir (goûters, boissons, suppléments). Une précommande
-            au comptoir pour une date future est annulable jusqu&apos;à la veille 20 h avec recrédit immédiat du
+            au comptoir pour une date future est annulable jusqu&apos;à l&apos;heure limite de commande de ce jour (indiquée sur l&apos;appli) avec recrédit immédiat du
             wallet&nbsp;; passé ce délai, elle est due. Si Panda Snack ne peut pas servir une commande, elle est
             recréditée intégralement.
           </p>

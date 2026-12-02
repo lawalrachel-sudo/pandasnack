@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { createServerSupabase as createClient } from "@/lib/supabase/server"
 import { getSupabaseAdmin } from "@/lib/supabase/admin"
 import { attachPendingBonus } from "@/lib/panda-bonus-server"
-import { CLASSES_PAR_METIER, classeValidePourMetier, type Metier } from "@/lib/profil-gate"
+import { CLASSES_PAR_METIER, CLASSE_FAMILLE, classeValidePourMetier, type Metier } from "@/lib/profil-gate"
 import { shouldReactivateOnProfil } from "@/lib/account-archive"
 import { isValidPlafond } from "@/lib/plafond"
 
@@ -44,6 +44,15 @@ export async function POST(req: NextRequest) {
   // PS-05c — `classe` doit appartenir au référentiel du métier (même garde qu'au PATCH) :
   // une classe hors référentiel produirait un profil non commandable, donc invisible.
   const classeNettoyee = typeof classe === "string" ? classe.trim() : classe
+  // PS-31 — membre de la famille : seulement pour un compte qui a déjà un enfant inscrit actif.
+  if (classeNettoyee === CLASSE_FAMILLE) {
+    const { data: inscrits } = await supabase.from("profils").select("id, classe")
+      .eq("account_id", account.id).eq("type_profil", "eleve").eq("active", true).is("archived_at", null)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    if (!(inscrits || []).some((p: any) => p.classe && p.classe !== CLASSE_FAMILLE)) {
+      return NextResponse.json({ error: "Ajoutez d'abord votre enfant inscrit au cours." }, { status: 400 })
+    }
+  }
   if (classeNettoyee && !classeValidePourMetier(String(classeNettoyee), derivedMetier as Metier)) {
     return NextResponse.json({
       error: `Classe invalide. Valeurs attendues : ${CLASSES_PAR_METIER[derivedMetier as Metier].join(", ") || "aucune"}.`,

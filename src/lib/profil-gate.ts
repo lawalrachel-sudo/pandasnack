@@ -18,8 +18,17 @@ export type Metier = "ecole" | "pandattitude" | "panda_guest"
 // par l'ancien champ libre de /admin/profils.
 export const CLASSES_PAR_METIER: Record<Metier, readonly string[]> = {
   ecole: ["maternelle", "primaire", "college", "lycee", "prof"],
-  pandattitude: ["mercredi", "vendredi", "samedi", "stage"],  // PS-21 — 'stage' = famille stage (pont), commandable, carte filtrée par day_type
+  // PS-21 — 'stage' = famille stage (pont), commandable, carte filtrée par day_type.
+  // PS-31 — 'famille' = membre de la famille non inscrit (frère, sœur, parent) : commandable
+  // pour les repas, mais seulement si le compte a aussi un enfant inscrit (cf. destinationApresAuth).
+  pandattitude: ["mercredi", "vendredi", "samedi", "stage", "famille"],
   panda_guest: [],
+}
+
+/** PS-31 — classe des profils « membre de la famille » (non inscrits aux cours). */
+export const CLASSE_FAMILLE = "famille"
+export function estMembreFamille(p: { classe?: string | null }): boolean {
+  return p.classe === CLASSE_FAMILLE
 }
 
 export function metierFromSourceGroup(sg: string | null | undefined): Metier {
@@ -91,7 +100,8 @@ export function destinationApresAuth(
   if (!sg || sg === "divers") return DEST_ONBOARDING
 
   const metier = metierFromSourceGroup(sg)
-  if ((profils || []).some((p) => profilCommandable(p, metier))) return demandee
+  // PS-31 — un membre de la famille (classe 'famille') ne suffit pas : il faut un enfant inscrit.
+  if ((profils || []).some((p) => profilCommandable(p, metier) && !estMembreFamille(p))) return demandee
 
   // Proxy « onboarding terminé » : le submit renseigne téléphone ET cgu_accepted_at.
   // (cgu_accepted_at seul ne suffit pas : la modale LegalAcceptanceGate le pose aussi.)
