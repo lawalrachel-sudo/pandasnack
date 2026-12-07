@@ -122,6 +122,9 @@ export function CaisseClient() {
         <Row label="CB SumUp" value={euro(tm.cb_sumup)} />
         {tm.non_encaisse > 0 && <Row label="Non encaissé" value={euro(tm.non_encaisse)} />}
         <Row label="Espèces attendues" value={euro(z.totaux.especes_attendues)} strong />
+        {(z.precommandes.jetons_nb ?? 0) > 0 && (
+          <Row label={`Précommandes en jetons (${z.precommandes.jetons_nb})`} value={`0,00 € (valeur ${euro(z.precommandes.par_mode.jeton ?? 0)})`} />
+        )}
         {z.precommandes.dont_sa_ki_ni && z.precommandes.dont_sa_ki_ni.nb > 0 && (
           <Row label={`dont Sa ki ni (${z.precommandes.dont_sa_ki_ni.nb})`} value={euro(z.precommandes.dont_sa_ki_ni.total)} />
         )}

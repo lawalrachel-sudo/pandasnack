@@ -10,6 +10,8 @@ import {
   itemLine,
   routeTotals,
   sortAPreparer,
+  encaissementVerdict,
+  isModeEncaissement,
   type SvcItem,
   type SvcOrder,
 } from "./service-du-jour"
@@ -63,8 +65,11 @@ describe("prédicats", () => {
     expect(isProduction(brouillon)).toBe(false)
     expect(isProduction(annuleePayee)).toBe(false)
   })
-  it("isToCollect : sur place non encaissé, jamais annulée", () => {
+  it("isToCollect (PS-33) : toute commande non réglée, quel que soit payment_method ; jamais annulée", () => {
     expect(isToCollect(onSiteAEncaisser)).toBe(true)
+    expect(isToCollect(brouillon)).toBe(true)
+    expect(isToCollect(order({ status: "pending_payment", payment_method: "card", paid_at: null }))).toBe(true)
+    expect(isToCollect(order({ status: "pending_payment", payment_method: null, paid_at: null }))).toBe(true)
     expect(isToCollect(onSiteEncaisse)).toBe(false)
     expect(isToCollect(paid)).toBe(false)
     expect(isToCollect(annuleePayee)).toBe(false) // paid_at pourtant renseigné
@@ -80,7 +85,7 @@ describe("headerCounts", () => {
   it("compte à préparer / à encaisser / CA sur commandes réelles", () => {
     const c = headerCounts([paid, onSiteAEncaisser, onSiteEncaisse, brouillon, annuleePayee])
     expect(c.aPreparer).toBe(3)              // paid + onSiteAEncaisser + onSiteEncaisse
-    expect(c.aEncaisser).toBe(1)             // onSiteAEncaisser
+    expect(c.aEncaisser).toBe(2)             // onSiteAEncaisser + brouillon (PS-33)
     expect(c.caCents).toBe(1000 + 1500)      // paid + onSiteEncaisse ; annulée exclue
   })
   it("exclut totalement les comptes test", () => {
@@ -188,5 +193,35 @@ describe("isBubbleTea", () => {
     expect(isBubbleTea(item({ catalog_item_sku: "DRINK-BBL" }))).toBe(true)
     expect(isBubbleTea(item({ catalog_item_name: "Bubble Tea maison" }))).toBe(true)
     expect(isBubbleTea(item({ catalog_item_name: "Croque" }))).toBe(false)
+  })
+})
+
+describe("PS-33 — encaissementVerdict", () => {
+  const base = { status: "pending_payment", payment_method: "draft", paid_at: null }
+  it("brouillon, sur place, CB non aboutie : encaissable", () => {
+    expect(encaissementVerdict(base)).toEqual({ ok: true })
+    expect(encaissementVerdict({ ...base, payment_method: "on_site" })).toEqual({ ok: true })
+    expect(encaissementVerdict({ ...base, payment_method: "card" })).toEqual({ ok: true })
+  })
+  it("annulée : refus", () => {
+    expect(encaissementVerdict({ ...base, status: "cancelled" })).toMatchObject({ ok: false, code: "ANNULEE" })
+  })
+  it("déjà payée wallet / Stripe : refus", () => {
+    expect(encaissementVerdict({ status: "paid", payment_method: "wallet", paid_at: "x" })).toMatchObject({ ok: false, code: "DEJA_PAYEE" })
+    expect(encaissementVerdict({ status: "paid", payment_method: "card", paid_at: "x" })).toMatchObject({ ok: false, code: "DEJA_PAYEE" })
+    expect(encaissementVerdict({ ...base, paid_at: "x" })).toMatchObject({ ok: false, code: "DEJA_PAYEE" })
+  })
+  it("déjà encaissée au comptoir : idempotent (already)", () => {
+    expect(encaissementVerdict({ status: "paid", payment_method: "on_site", paid_at: "x" })).toEqual({ ok: false, already: true })
+  })
+  it("part wallet déjà débitée (wallet_card en attente) : refus", () => {
+    expect(encaissementVerdict({ ...base, payment_method: "wallet_card", wallet_transaction_id: "wt" })).toMatchObject({ ok: false, code: "WALLET_PARTIEL" })
+  })
+  it("modes : espèces, CB SumUp, jeton", () => {
+    expect(isModeEncaissement("especes")).toBe(true)
+    expect(isModeEncaissement("cb_sumup")).toBe(true)
+    expect(isModeEncaissement("jeton")).toBe(true)
+    expect(isModeEncaissement("wallet")).toBe(false)
+    expect(isModeEncaissement(undefined)).toBe(false)
   })
 })

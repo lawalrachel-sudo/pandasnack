@@ -40,6 +40,8 @@ export function buildClotureCsv(c: Cloture): string {
   rows.push(["Précommandes", "Espèces", eurosFR(pm.especes), ""])
   rows.push(["Précommandes", "CB SumUp", eurosFR(pm.cb_sumup), ""])
   rows.push(["Précommandes", "Non encaissé", eurosFR(pm.non_encaisse), ""])
+  // PS-33 — précommandes réglées en jetons Bambou : 0 € encaissé (valeur faciale pour info).
+  if ((z.precommandes.jetons_nb ?? 0) > 0) rows.push(["Précommandes", `Jetons (valeur ${eurosFR(pm.jeton ?? 0)} €)`, "0,00", z.precommandes.jetons_nb ?? 0])
   const cm = z.comptoir.par_mode
   rows.push(["Comptoir", "Wallet", eurosFR(cm.wallet), z.comptoir.nb])
   rows.push(["Comptoir", "Espèces", eurosFR(cm.especes), ""])

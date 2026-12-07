@@ -16,8 +16,9 @@ export interface ZArticle {
 export interface CaisseZ {
   periode: { type: string; start: string; end: string }
   precommandes: {
-    par_mode: { stripe: number; wallet: number; especes: number; cb_sumup: number; non_encaisse: number }
+    par_mode: { stripe: number; wallet: number; especes: number; cb_sumup: number; non_encaisse: number; jeton?: number }
     nb: number
+    jetons_nb?: number  // PS-33 : précommandes réglées en jetons Bambou (valeur faciale dans par_mode.jeton, 0 € encaissé)
     dont_sa_ki_ni?: { total: number; nb: number }  // PS-14b
   }
   comptoir: {

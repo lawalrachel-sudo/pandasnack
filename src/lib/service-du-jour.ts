@@ -59,9 +59,51 @@ export function isProduction(o: SvcOrder): boolean {
   return o.status === "paid" || (o.status === "pending_payment" && o.payment_method === "on_site")
 }
 
-/** Reste à encaisser au comptoir : sur place, pas encore encaissé, non annulée. */
+/** PS-33 — Reste à encaisser au comptoir : toute commande non annulée et non réglée
+ *  (status ≠ paid, paid_at null), QUEL QUE SOIT payment_method : sur place, brouillon
+ *  (panier validé sans paiement), paiement en ligne non abouti. */
 export function isToCollect(o: SvcOrder): boolean {
-  return o.status !== "cancelled" && o.payment_method === "on_site" && !o.paid_at
+  return o.status !== "cancelled" && o.status !== "paid" && !o.paid_at
+}
+
+// ── PS-33 — Encaissement comptoir (règle serveur de /api/admin/mark-paid) ──────
+
+export const MODES_ENCAISSEMENT = ["especes", "cb_sumup", "jeton"] as const
+export type ModeEncaissement = (typeof MODES_ENCAISSEMENT)[number]
+export const MODE_LABEL: Record<ModeEncaissement, string> = {
+  especes: "💵 Espèces", cb_sumup: "💳 CB SumUp", jeton: "🪙 Jeton",
+}
+export function isModeEncaissement(m: unknown): m is ModeEncaissement {
+  return typeof m === "string" && (MODES_ENCAISSEMENT as readonly string[]).includes(m)
+}
+
+export interface EncaissableOrder {
+  status: string
+  payment_method: string | null
+  paid_at: string | null
+  wallet_transaction_id?: string | null
+  stripe_payment_intent_id?: string | null
+}
+
+export type EncaissementVerdict =
+  | { ok: true }
+  | { ok: false; already: true }   // déjà encaissée au comptoir → idempotent, rien à faire
+  | { ok: false; code: "ANNULEE" | "DEJA_PAYEE" | "WALLET_PARTIEL"; message: string }
+
+/** Une commande peut-elle être encaissée au comptoir ? Jamais une annulée, jamais une
+ *  commande déjà réglée par wallet/Stripe, jamais une commande dont le wallet a déjà
+ *  payé une partie (wallet_card en attente de la CB : encaisser le total ferait payer
+ *  deux fois la part wallet). */
+export function encaissementVerdict(o: EncaissableOrder): EncaissementVerdict {
+  if (o.status === "cancelled") return { ok: false, code: "ANNULEE", message: "Commande annulée : rien à encaisser." }
+  if (o.status === "paid" || o.paid_at) {
+    if (o.status === "paid" && o.payment_method === "on_site") return { ok: false, already: true }
+    return { ok: false, code: "DEJA_PAYEE", message: "Commande déjà réglée (Panda Wallet ou carte en ligne) : ne pas encaisser." }
+  }
+  if (o.wallet_transaction_id || o.stripe_payment_intent_id) {
+    return { ok: false, code: "WALLET_PARTIEL", message: "Une partie est déjà réglée par Panda Wallet : à finir en ligne par le parent (ne pas encaisser le total au comptoir)." }
+  }
+  return { ok: true }
 }
 
 /** Encaissée / réglée : le STATUT fait foi, pas paid_at. */
@@ -84,7 +126,7 @@ export function isBubbleTea(it: SvcItem): boolean {
 
 export interface Sections {
   aPreparer: SvcOrder[]   // production, hors comptes test
-  nonPayees: SvcOrder[]   // pending_payment hors on_site, hors test (brouillons abandonnés)
+  nonPayees: SvcOrder[]   // pending_payment hors on_site, hors test (panier validé sans paiement) — PS-33 : encaissables
   annulees: SvcOrder[]    // cancelled, hors test
   test: SvcOrder[]        // tout compte is_test, non annulé
 }
