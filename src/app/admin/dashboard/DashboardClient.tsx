@@ -10,6 +10,9 @@ import {
   isPaid,
   isToCollect,
   itemLine,
+  MODES_ENCAISSEMENT,
+  MODE_LABEL,
+  type ModeEncaissement,
   type SvcOrder,
 } from "@/lib/service-du-jour"
 
@@ -46,7 +49,7 @@ export function DashboardClient({ userEmail }: { userEmail: string }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
-  const [showNonPayees, setShowNonPayees] = useState(false)
+  const [showNonPayees, setShowNonPayees] = useState(true)   // PS-33 : encaissables → ouvert
   const [showAnnulees, setShowAnnulees] = useState(false)
   const [showTest, setShowTest] = useState(false)
   const [encaisserFor, setEncaisserFor] = useState<string | null>(null)
@@ -87,7 +90,7 @@ export function DashboardClient({ userEmail }: { userEmail: string }) {
     } finally { setBusyId(null) }
   }
 
-  async function markPaid(id: string, mode: "especes" | "cb_sumup") {
+  async function markPaid(id: string, mode: ModeEncaissement) {
     setBusyId(id)
     try {
       const res = await fetch("/api/admin/mark-paid", {
@@ -195,12 +198,17 @@ export function DashboardClient({ userEmail }: { userEmail: string }) {
           {/* ── NON PAYÉES (§4) ── */}
           {sections.nonPayees.length > 0 && (
             <Collapsible open={showNonPayees} onToggle={() => setShowNonPayees(!showNonPayees)}
-              title={`Non payées (${sections.nonPayees.length})`} hint="brouillons abandonnés — jamais en production">
+              title={`Panier non payé (${sections.nonPayees.length})`} hint="encaisser si l'enfant paie au comptoir">
               {sections.nonPayees.map((o) => (
-                <div key={o.id} style={S.lightRow}>
-                  <span><strong>{o.child_prenom}</strong> · {euro(o.total_cents)}</span>
-                  <span style={S.muted}>{o.parent_nom} · {heureCourte(o.created_at)}</span>
-                </div>
+                <OrderCard
+                  key={o.id} o={o} busy={busyId === o.id}
+              encaisserOpen={encaisserFor === o.id}
+              onEncaisserToggle={() => setEncaisserFor(encaisserFor === o.id ? null : o.id)}
+              onMarkPaid={markPaid} onMarkPrepared={markPrepared}
+              confirmCancel={confirmCancel === o.id}
+              onCancelToggle={() => setConfirmCancel(confirmCancel === o.id ? null : o.id)}
+              onCancel={markCancel}
+            />
               ))}
             </Collapsible>
           )}
@@ -223,10 +231,15 @@ export function DashboardClient({ userEmail }: { userEmail: string }) {
             <Collapsible open={showTest} onToggle={() => setShowTest(!showTest)}
               title={`Test (${sections.test.length})`} grey hint="comptes internes, hors compteurs">
               {sections.test.map((o) => (
-                <div key={o.id} style={{ ...S.lightRow, color: "var(--ink-soft)" }}>
-                  <span>{o.child_prenom} · {euro(o.total_cents)}</span>
-                  <span style={S.muted}>{o.parent_nom}</span>
-                </div>
+                <OrderCard
+                  key={o.id} o={o} busy={busyId === o.id}
+              encaisserOpen={encaisserFor === o.id}
+              onEncaisserToggle={() => setEncaisserFor(encaisserFor === o.id ? null : o.id)}
+              onMarkPaid={markPaid} onMarkPrepared={markPrepared}
+              confirmCancel={confirmCancel === o.id}
+              onCancelToggle={() => setConfirmCancel(confirmCancel === o.id ? null : o.id)}
+              onCancel={markCancel}
+            />
               ))}
             </Collapsible>
           )}
@@ -250,7 +263,7 @@ function OrderCard({
   busy: boolean
   encaisserOpen: boolean
   onEncaisserToggle: () => void
-  onMarkPaid: (id: string, mode: "especes" | "cb_sumup") => void
+  onMarkPaid: (id: string, mode: ModeEncaissement) => void
   onMarkPrepared: (id: string, prepared: boolean) => void
   confirmCancel: boolean
   onCancelToggle: () => void
@@ -312,12 +325,13 @@ function OrderCard({
         {toCollect && encaisserOpen && (
           <div style={S.modeRow}>
             <span style={S.modeAsk}>Mode&nbsp;:</span>
-            <button onClick={() => onMarkPaid(o.id, "especes")} disabled={busy} style={S.modeBtn}>💵 Espèces</button>
-            <button onClick={() => onMarkPaid(o.id, "cb_sumup")} disabled={busy} style={S.modeBtn}>💳 CB SumUp</button>
+            {MODES_ENCAISSEMENT.map((m) => (
+              <button key={m} onClick={() => onMarkPaid(o.id, m)} disabled={busy} style={S.modeBtn}>{MODE_LABEL[m]}</button>
+            ))}
           </div>
         )}
         {paid && o.payment_mode && (
-          <span style={S.paidMode}>{o.payment_mode === "especes" ? "💵 espèces" : "💳 CB"}</span>
+          <span style={S.paidMode}>{o.payment_mode === "especes" ? "💵 espèces" : o.payment_mode === "jeton" ? "🪙 jeton" : "💳 CB"}</span>
         )}
 
         {/* PS-14b — annulation unifiée (Sa ki ni → reverse : recrédit + portion rendue) */}

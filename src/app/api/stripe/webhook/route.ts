@@ -85,11 +85,16 @@ export async function POST(request: Request) {
       // Idempotence par order: si déjà paid, ne rien faire
       const { data: existing } = await supabaseAdmin
         .from("orders")
-        .select("id, status")
+        .select("id, status, payment_method")
         .eq("id", session.metadata.order_id)
         .single()
 
       if (existing && existing.status === "paid") {
+        // PS-33 — déjà encaissée au comptoir (mark-paid) : on ne re-paie rien, on ne recrédite
+        // rien ; mais la carte a été débitée → double paiement à rembourser à la main (Stripe).
+        if (existing.payment_method === "on_site") {
+          console.error(`[Stripe webhook] DOUBLE PAIEMENT order ${session.metadata.order_id} : déjà encaissée au comptoir, CB débitée (session ${session.id}) → rembourser dans Stripe`)
+        }
         console.log("Webhook order already paid:", session.metadata.order_id)
         return NextResponse.json({ received: true, duplicate: true })
       }
@@ -187,12 +192,15 @@ export async function POST(request: Request) {
       // Bug 6 — log précis par order : status avant + nb rows touchées par l'UPDATE.
       for (const oid of orderIds) {
         const { data: before } = await supabaseAdmin
-          .from("orders").select("id, status").eq("id", oid).single()
+          .from("orders").select("id, status, payment_method").eq("id", oid).single()
         if (!before) {
           console.error(`[Stripe webhook] order ${oid} introuvable (session ${session.id})`)
           continue
         }
         if (before.status === "paid") {
+          if (before.payment_method === "on_site") {
+            console.error(`[Stripe webhook] DOUBLE PAIEMENT order ${oid} : déjà encaissée au comptoir, CB débitée (session ${session.id}) → rembourser dans Stripe`)
+          }
           console.log(`[Stripe webhook] order ${oid} déjà paid → skip`)
           continue
         }

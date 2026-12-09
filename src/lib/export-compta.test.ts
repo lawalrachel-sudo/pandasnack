@@ -56,6 +56,15 @@ describe("export-compta — CSV archive", () => {
   })
 })
 
+describe("PS-33 — précommandes encaissées en jetons", () => {
+  it("ligne « Jetons » à 0,00 € quand une précommande est réglée en jetons ; absente sinon", () => {
+    const zj: CaisseZ = { ...z, precommandes: { ...z.precommandes, par_mode: { ...z.precommandes.par_mode, jeton: 1000 }, jetons_nb: 1 } }
+    const csv = buildClotureCsv({ ...cloture, data: zj })
+    expect(csv).toContain("Jetons (valeur 10,00 €);0,00;1")
+    expect(buildClotureCsv(cloture)).not.toContain("Jetons (valeur")
+  })
+})
+
 describe("export-compta — Pennylane", () => {
   it("colonnes figées", () => {
     expect(PENNYLANE_COLUMNS).toEqual(["Date", "Journal", "Compte", "Libellé", "Débit", "Crédit"])

@@ -52,6 +52,9 @@ export function ClotureClient({ id }: { id: string }) {
         <Row l="Espèces" v={euro(pm.especes)} />
         <Row l="CB SumUp" v={euro(pm.cb_sumup)} />
         <Row l="Non encaissé" v={euro(pm.non_encaisse)} />
+        {(z.precommandes.jetons_nb ?? 0) > 0 && (
+          <Row l={`Jetons Bambou (${z.precommandes.jetons_nb})`} v={`0,00 € (valeur ${euro(pm.jeton ?? 0)})`} />
+        )}
 
         <h2 style={S.h2}>Comptoir ({z.comptoir.nb} vente(s), {z.comptoir.nb_annulations} annulation(s))</h2>
         <Row l="Wallet" v={euro(cm.wallet)} />
