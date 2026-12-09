@@ -17,6 +17,8 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }))
 vi.mock("@/lib/notify", () => ({ notifyNewOrder: async () => ({ sent: false }) }))
+// PS-31 — SA KI NI est désactivé côté public ; ces tests couvrent la logique conservée (flag forcé).
+vi.mock("@/lib/sa-ki-ni", async (orig) => ({ ...(await orig<typeof import("@/lib/sa-ki-ni")>()), SA_KI_NI_PUBLIC_ACTIF: true }))
 
 import { POST } from "./route"
 

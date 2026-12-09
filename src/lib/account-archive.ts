@@ -9,11 +9,13 @@ export interface ArchiveProfil {
   type_profil?: string | null
   active?: boolean | null
   archived_at?: string | null
+  classe?: string | null
 }
 
 // Un profil rend-il un compte « actif de l'année » ? (enfant commandable présent)
 export function isChildActiveProfil(p: ArchiveProfil): boolean {
-  return p.type_profil === "eleve" && p.active === true && !p.archived_at
+  // PS-31 — un profil « famille » (frère, sœur, parent non inscrit) ne compte pas comme enfant inscrit.
+  return p.type_profil === "eleve" && p.active === true && !p.archived_at && p.classe !== "famille"
 }
 
 /**

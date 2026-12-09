@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createServerSupabase as createClient } from "@/lib/supabase/server"
+import { isBeforeCutoff } from "@/lib/cutoff"
 import { getSupabaseAdmin } from "@/lib/supabase/admin"
 
 // POST /api/cancel-order — annulation d'une commande par son propriétaire.
@@ -45,13 +46,10 @@ export async function POST(req: NextRequest) {
       const { data: slot } = await supabase
         .from("service_slots").select("orders_cutoff_at").eq("id", order.service_slot_id).single()
 
-      if (slot?.orders_cutoff_at) {
-        const cutoff = new Date(slot.orders_cutoff_at)
-        if (new Date() >= cutoff) {
-          return NextResponse.json({
-            error: "L'heure limite est passée — la commande est ferme et ne peut plus être annulée."
-          }, { status: 400 })
-        }
+      if (slot && !isBeforeCutoff(slot.orders_cutoff_at)) {
+        return NextResponse.json({
+          error: "L'heure limite est passée — la commande est ferme et ne peut plus être annulée."
+        }, { status: 400 })
       }
     }
 

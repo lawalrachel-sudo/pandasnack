@@ -1,6 +1,6 @@
 // PS-14 — SA KI NI (« ce qu'il y a ») : logique pure partagée serveur/front.
 //
-// Après la clôture (veille 22h = orders_cutoff_at du créneau), Rachel ouvre quelques portions en
+// Après la clôture (orders_cutoff_at du créneau), Rachel ouvre quelques portions en
 // plus ; les parents peuvent les prendre le jour J jusqu'à 10h30 Martinique, dans la limite des
 // quantités, payées au Panda Wallet. Fermé par défaut : sans offre, rien ne s'affiche.
 //
@@ -12,6 +12,14 @@
  * la valeur fait foi côté serveur SQL ; garder les deux synchronisées.
  */
 export const SA_KI_NI_SUPPLEMENT_CENTS = 0
+
+/**
+ * PS-31 — SA KI NI désactivé côté public (clôture 10 h le jour J : plus de rattrapage).
+ * Hero, pilule « fermé », routes publiques /api/sa-ki-ni/* : tout est coupé tant que false.
+ * Code, historique et écrans admin conservés (aucune suppression). Repasser à true pour rouvrir.
+ */
+export const SA_KI_NI_PUBLIC_ACTIF = false
+export const SA_KI_NI_DESACTIVE_MSG = "SA KI NI n'est plus proposé : les commandes sont ouvertes jusqu'à l'heure limite du jour."
 
 /** Borne haute de la fenêtre : 10h30 Martinique le jour de service (Date absolue). */
 export function saKiNiUpperBound(serviceDate: string): Date {

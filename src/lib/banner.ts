@@ -21,12 +21,19 @@ export const COMING_SOON_LABEL = "Bientôt disponible !"
 // rappel via la pilule sous le bandeau. `key` = étape que les parents oublient (en premier, en gras).
 export const HOWTO_TITLE = "Comment ça marche ?"
 export const HOWTO_PILL = "Comment ça marche ?"
-export const HOWTO_STEPS: ReadonlyArray<{ icon: string; text: string; key?: boolean }> = [
+export const HOWTO_STEPS: ReadonlyArray<{ icon: string; text: string; key?: boolean; cutoff?: boolean }> = [
   { icon: "📅", text: "Choisis le JOUR de ton repas (mercredi ou samedi).", key: true },
   { icon: "🍱", text: "Choisis ton plat : Menu Panda (plat + Bubble Tea + dessert) ou un article seul." },
   { icon: "🥗", text: "Pour un sandwich ou un club : choisis tes crudités." },
-  { icon: "⏰", text: "Commande avant la veille 22h ; paiement en ligne ou sur place." },
+  // PS-31 — l'heure limite n'est jamais écrite ici : elle est lue sur le créneau (orders_cutoff_at),
+  // voir howtoCutoffText() et src/lib/cutoff.ts.
+  { icon: "⏰", text: "Commande avant l'heure limite du jour choisi ; paiement en ligne ou sur place.", cutoff: true },
 ]
+
+/** PS-31 — texte de l'étape ⏰, dérivé du créneau : « Commandes ouvertes jusqu'à 10 h le jour même. … » */
+export function howtoCutoffText(phrase: string | null): string {
+  return phrase ? `${phrase} Paiement en ligne ou sur place.` : "Commande avant l'heure limite du jour choisi ; paiement en ligne ou sur place."
+}
 
 // PS-17 — Hero temporel « Stage de Toussaint » (affiché sur / et /commander tant qu'un créneau
 // stage actif est à venir) + bandeau horaires de la semaine de stage. Dérivés des créneaux
@@ -36,4 +43,7 @@ export const STAGE_HERO = {
   subtitle: "Tes cours reprennent le mercredi 4 novembre — tes créneaux habituels sont déjà ouverts.",
 } as const
 
-export const STAGE_HORAIRES = "Semaine de stage : Panda Snack sert le midi, précommande la veille avant 22h ; boutique au comptoir toute la journée."
+// PS-31 — l'heure limite vient du créneau (cutoffWhen) ; jamais écrite en dur.
+export function stageHoraires(when: string | null): string {
+  return `Semaine de stage : Panda Snack sert le midi, précommande ${when ?? "avant l'heure limite du jour"} ; boutique au comptoir toute la journée.`
+}

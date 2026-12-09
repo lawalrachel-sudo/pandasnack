@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createServerSupabase as createClient } from "@/lib/supabase/server"
 import { getSupabaseAdmin } from "@/lib/supabase/admin"
+import { isBeforeCutoff } from "@/lib/cutoff"
+import { isComptoirOnly } from "@/lib/comptoir"
+import { gouterAddCheck, gouterLineLabel, gouterRefusMessage } from "@/lib/gouters"
 import { notesHaveSauce, setSauceInNotes, notesBubbleLabel, setBubbleInNotes } from "@/lib/menu-options"
 
 // PATCH /api/order-item — swap plat (item solo OU plat dans formula) + toppings
@@ -59,7 +62,7 @@ export async function PATCH(req: NextRequest) {
     if (order.service_slot_id) {
       const { data: slot } = await supabase.from("service_slots")
         .select("orders_cutoff_at").eq("id", order.service_slot_id).single()
-      if (slot?.orders_cutoff_at && new Date() >= new Date(slot.orders_cutoff_at)) {
+      if (slot && !isBeforeCutoff(slot.orders_cutoff_at)) {
         return NextResponse.json({ error: "Heure limite dépassée — modification impossible" }, { status: 400 })
       }
     }
@@ -204,9 +207,47 @@ export async function POST(req: NextRequest) {
     // Determine price from catalog or formula
     let unitPriceCents = 0
     let isBubbleTea = false  // PS-23 : Bubble Tea seul (DRINK-BBL) ou Menu Panda (inclut un Bubble Tea)
-    if (catalogItemId) {
-      const { data: catalogItem } = await supabase
-        .from("catalog_items").select("sku, price_alone_cents, sellable_alone, active, coming_soon").eq("id", catalogItemId).single()
+    let gouterNotes: string | null = null  // PS-31 — libellé « Parent · Variante » posé par le serveur
+    const GOUTER_COLS = "id, sku, name, price_alone_cents, sellable_alone, sellable_in_menu, sellable_comptoir, active, coming_soon, parent_id, stock_qty, sort_order"
+    const catalogItem = catalogItemId
+      ? (await supabase.from("catalog_items").select(GOUTER_COLS).eq("id", catalogItemId).single()).data
+      : null
+    if (catalogItemId && catalogItem && isComptoirOnly(catalogItem)) {
+      // PS-31 — goûter / snack comptoir précommandé : contrôles serveur (créneau de cours, actif,
+      // variante obligatoire, prix du parent, stock existant). Paiement = circuit commande.
+      if (!slotId && !orderId) return NextResponse.json({ error: "Données manquantes" }, { status: 400 })
+      let dayType: string | null = null
+      let targetOrderId: string | null = orderId || null
+      if (slotId) {
+        const { data: sl } = await supabase.from("service_slots").select("day_type").eq("id", slotId).single()
+        dayType = sl?.day_type ?? null
+        const { data: ex } = await supabase.from("orders").select("id")
+          .eq("account_id", account.id).eq("service_slot_id", slotId).eq("status", "pending_payment").maybeSingle()
+        targetOrderId = ex?.id ?? null
+      } else if (orderId) {
+        const { data: o } = await supabase.from("orders").select("service_slot_id").eq("id", orderId).single()
+        if (o?.service_slot_id) {
+          const { data: sl } = await supabase.from("service_slots").select("day_type").eq("id", o.service_slot_id).single()
+          dayType = sl?.day_type ?? null
+        }
+      }
+      const parent = catalogItem.parent_id
+        ? (await supabase.from("catalog_items").select(GOUTER_COLS).eq("id", catalogItem.parent_id).single()).data
+        : null
+      const { data: kids } = catalogItem.parent_id
+        ? { data: [] }
+        : await supabase.from("catalog_items").select("id").eq("parent_id", catalogItem.id)
+      let already = 0
+      if (targetOrderId) {
+        const { data: lines } = await supabase.from("order_items").select("quantity")
+          .eq("order_id", targetOrderId).eq("catalog_item_id", catalogItem.id)
+        already = (lines || []).reduce((s: number, l: { quantity: number | null }) => s + (l.quantity || 1), 0)
+      }
+      const chk = gouterAddCheck({ item: catalogItem, parent, hasVariants: (kids || []).length > 0, dayType, alreadyInOrder: already })
+      if (!chk.ok) return NextResponse.json({ error: gouterRefusMessage(chk.code), code: chk.code }, { status: 400 })
+      unitPriceCents = chk.priceCents
+      gouterNotes = gouterLineLabel(catalogItem, parent)
+    } else if (catalogItemId) {
       if (!catalogItem || !catalogItem.active || !catalogItem.sellable_alone || catalogItem.price_alone_cents == null) {
         return NextResponse.json({ error: "Article indisponible" }, { status: 400 })
       }
@@ -326,7 +367,7 @@ export async function POST(req: NextRequest) {
     if (order.service_slot_id) {
       const { data: slot } = await supabase
         .from("service_slots").select("orders_cutoff_at").eq("id", order.service_slot_id).single()
-      if (slot?.orders_cutoff_at && new Date() >= new Date(slot.orders_cutoff_at)) {
+      if (slot && !isBeforeCutoff(slot.orders_cutoff_at)) {
         return NextResponse.json({ error: "L'heure limite est passée, ajout impossible." }, { status: 400 })
       }
     }
@@ -345,7 +386,7 @@ export async function POST(req: NextRequest) {
       profil_id: profilId || null,
       prenom_libre: prenomLibre || null,
       takeaway: takeaway || false,
-      notes,
+      notes: gouterNotes ?? notes,
       bubble_sirop_id: bubbleSiropId,
       bubble_perles_id: bubblePerlesId,
       bubble_the_id: bubbleTheId,
@@ -428,13 +469,10 @@ export async function DELETE(req: NextRequest) {
         .eq("id", order.service_slot_id)
         .single()
 
-      if (slot?.orders_cutoff_at) {
-        const cutoff = new Date(slot.orders_cutoff_at)
-        if (new Date() >= cutoff) {
-          return NextResponse.json({
-            error: "L'heure limite est passée, modification impossible."
-          }, { status: 400 })
-        }
+      if (slot && !isBeforeCutoff(slot.orders_cutoff_at)) {
+        return NextResponse.json({
+          error: "L'heure limite est passée, modification impossible."
+        }, { status: 400 })
       }
     }
 

@@ -35,7 +35,7 @@ export default async function ConfirmationPage({
     .select(`
       id, account_id, order_number, status, total_cents, subtotal_cents, vat_cents,
       payment_method, created_at, paid_at,
-      service_slots!inner(service_date, day_type, delivery_points(name))
+      service_slots!inner(service_date, day_type, orders_cutoff_at, delivery_points(name))
     `)
     .eq("id", orderId)
     .eq("account_id", account.id)

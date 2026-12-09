@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createServerSupabase as createClient } from "@/lib/supabase/server"
 import { notifyNewOrder } from "@/lib/notify"
+import { checkGouterStock } from "@/lib/gouters-server"
 import { resolveOrigin } from "@/lib/origin"
 
 // POST /api/checkout-order
@@ -29,7 +30,7 @@ function mapRpcError(message: string): { status: number; error: string; code: st
   if (message.includes("CUTOFF_PASSED")) {
     return {
       status: 400,
-      error: "L'heure limite de commande pour ce jour est passée (veille 22h).",
+      error: "L'heure limite de commande pour ce jour est passée.",
       code: "CUTOFF_PASSED",
     }
   }
@@ -82,6 +83,10 @@ export async function POST(req: NextRequest) {
     // ========================================================================
     // ATOMIC PAYMENT PROCESSING via RPC
     // ========================================================================
+    // PS-31 — goûters précommandés : stock encore suffisant au moment du paiement ?
+    const manque = await checkGouterStock(supabase, [orderId])
+    if (manque) return NextResponse.json({ error: `Plus assez de stock pour « ${manque} ». Retire-le du panier.`, code: "STOCK" }, { status: 400 })
+
     const { data: rpcResult, error: rpcErr } = await supabase.rpc("process_order_payment", {
       p_order_id: orderId,
       p_payment_method: paymentMethod,

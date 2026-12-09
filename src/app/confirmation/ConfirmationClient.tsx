@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { cutoffWhen } from "@/lib/cutoff"
 
 const WALLET_IMG = "https://res.cloudinary.com/dbkpvp9ts/image/upload/v1776714727/PANDA_WALLET.jpg"
 
@@ -17,7 +18,7 @@ interface Props {
     id: string; order_number: string; status: string; total_cents: number
     subtotal_cents: number; vat_cents: number; payment_method: string
     created_at: string; paid_at: string | null
-    service_slots: { service_date: string; day_type: string; delivery_points: { name: string } | null }
+    service_slots: { service_date: string; day_type: string; orders_cutoff_at?: string | null; delivery_points: { name: string } | null }
   }
   items: Array<{
     id: string; notes: string; quantity: number; unit_price_cents: number
@@ -132,7 +133,7 @@ export function ConfirmationClient({ order, items, remainingPendingCount = 0, ne
 
       {/* Info cutoff */}
       <div className="mt-6 rounded-xl p-4 text-xs" style={{ background: "#FEF3E2", color: "var(--ink)" }}>
-        <strong>Rappel :</strong> Tu peux modifier ou annuler ta commande jusqu&apos;à la veille 22h. 
+        <strong>Rappel :</strong> Tu peux modifier ou annuler ta commande {cutoffWhen(order.service_slots?.orders_cutoff_at, serviceDate) ?? "jusqu'à l'heure limite du jour de service"}.
         Après ce délai, la commande est ferme et ne peut plus être remboursée.
       </div>
     </div>
