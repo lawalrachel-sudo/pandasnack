@@ -44,6 +44,7 @@ export interface SvcOrder {
   account_id?: string | null
   is_test: boolean
   child_prenom: string | null
+  child_profil_id?: string | null   // PS-34 — rattachement des ventes Boutique (par profil, jamais par prénom)
   child_classe: string | null
   notes_allergies: string | null
   parent_nom: string | null

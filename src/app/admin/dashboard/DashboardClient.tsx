@@ -15,6 +15,13 @@ import {
   type ModeEncaissement,
   type SvcOrder,
 } from "@/lib/service-du-jour"
+import {
+  attachBoutique,
+  boutiqueCounts,
+  boutiqueItemsText,
+  boutiqueModeLabel,
+  type BoutiqueSale,
+} from "@/lib/service-boutique"
 
 // PS-06b — Vue « Service du jour ». Mobile-first 430 px, Fredoka, un écran = un service.
 // Les règles (production / encaissement / CA / test / tri) vivent dans src/lib/service-du-jour,
@@ -29,7 +36,7 @@ interface Slot {
   day_type?: string | null
 }
 interface Nav { prev: string | null; next: string | null }
-interface ServicePayload { slot: Slot | null; nav: Nav; orders: SvcOrder[] }
+interface ServicePayload { slot: Slot | null; nav: Nav; orders: SvcOrder[]; boutique?: BoutiqueSale[]; boutique_error?: string | null }
 
 function euro(cents: number): string {
   return `${(cents / 100).toFixed(2).replace(".", ",")} €`
@@ -73,10 +80,26 @@ export function DashboardClient({ userEmail }: { userEmail: string }) {
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { load(date) }, [date, load])
 
-  const orders = data?.orders ?? []
+  const orders = useMemo(() => data?.orders ?? [], [data])
   const counts = useMemo(() => headerCounts(orders), [orders])
   const sections = useMemo(() => classifySections(orders), [orders])
   const slot = data?.slot ?? null
+  // PS-34 — ventes Boutique du jour (même service_date), nettes des annulations.
+  const boutique = useMemo(() => data?.boutique ?? [], [data])
+  const bAttach = useMemo(() => attachBoutique(orders, boutique), [orders, boutique])
+  const bCounts = useMemo(() => boutiqueCounts(boutique), [boutique])
+
+  async function markRemis(saleId: string, remis: boolean) {
+    setBusyId(saleId)
+    try {
+      const res = await fetch("/api/admin/boutique/remis", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ saleId, remis }),
+      })
+      if (!res.ok) { const j = await res.json().catch(() => ({})); alert(j.error || "Erreur"); return }
+      await load(date)
+    } finally { setBusyId(null) }
+  }
 
   async function markPrepared(id: string, prepared: boolean) {
     setBusyId(id)
@@ -167,8 +190,13 @@ export function DashboardClient({ userEmail }: { userEmail: string }) {
           <div style={S.counts}>
             <div style={S.countBig}><strong>{counts.aPreparer}</strong><span>à préparer</span></div>
             <div style={S.countBig}><strong>{counts.aEncaisser}</strong><span>à encaisser</span></div>
-            <div style={S.countBig}><strong>{euro(counts.caCents)}</strong><span>CA</span></div>
+            <div style={S.countBig}><strong>{euro(counts.caCents + bCounts.cents)}</strong><span>CA{bCounts.nb > 0 ? " (Boutique incl.)" : ""}</span></div>
           </div>
+          {/* PS-34 — Boutique : déjà encaissée à la vente → jamais dans « à encaisser » */}
+          {bCounts.nb > 0 && (
+            <p style={S.bbl}>🛍️ {bCounts.nb} vente{bCounts.nb > 1 ? "s" : ""} Boutique · {euro(bCounts.cents)}{bCounts.aRemettre > 0 ? ` · ${bCounts.aRemettre} à remettre` : " · tout remis"}</p>
+          )}
+          {data?.boutique_error && <p style={S.muted}>⚠ Boutique : {data.boutique_error}</p>}
           {counts.bubbleTea > 0 && <p style={S.bbl}>🧋 {counts.bubbleTea} Bubble Tea à préparer</p>}
 
           {/* ── CTA (§6) ── */}
@@ -192,8 +220,24 @@ export function DashboardClient({ userEmail }: { userEmail: string }) {
               confirmCancel={confirmCancel === o.id}
               onCancelToggle={() => setConfirmCancel(confirmCancel === o.id ? null : o.id)}
               onCancel={markCancel}
+              boutique={bAttach.byOrderId[o.id]} busyId={busyId} onMarkRemis={markRemis}
             />
           ))}
+
+          {/* ── BOUTIQUE (PS-34) : ventes sans commande du jour à rattacher ── */}
+          {bAttach.cards.length > 0 && (
+            <>
+              <h2 style={S.h2}>🛍️ Boutique ({bAttach.cards.reduce((n, c) => n + c.sales.length, 0)})</h2>
+              {bAttach.cards.map((c) => (
+                <div key={c.key} style={{ ...S.card, opacity: c.sales.every((v) => v.remis_at) ? 0.55 : 1 }}>
+                  <div style={S.childName}>🛍️ Boutique{c.passage ? " · passage" : ""}{c.prenom ? <span style={S.childClasse}> · {c.prenom}</span> : null}</div>
+                  {c.sales.map((v) => (
+                    <BoutiqueLine key={v.id} v={v} busy={busyId === v.id} onMarkRemis={markRemis} />
+                  ))}
+                </div>
+              ))}
+            </>
+          )}
 
           {/* ── NON PAYÉES (§4) ── */}
           {sections.nonPayees.length > 0 && (
@@ -208,6 +252,7 @@ export function DashboardClient({ userEmail }: { userEmail: string }) {
               confirmCancel={confirmCancel === o.id}
               onCancelToggle={() => setConfirmCancel(confirmCancel === o.id ? null : o.id)}
               onCancel={markCancel}
+              boutique={bAttach.byOrderId[o.id]} busyId={busyId} onMarkRemis={markRemis}
             />
               ))}
             </Collapsible>
@@ -239,6 +284,7 @@ export function DashboardClient({ userEmail }: { userEmail: string }) {
               confirmCancel={confirmCancel === o.id}
               onCancelToggle={() => setConfirmCancel(confirmCancel === o.id ? null : o.id)}
               onCancel={markCancel}
+              boutique={bAttach.byOrderId[o.id]} busyId={busyId} onMarkRemis={markRemis}
             />
               ))}
             </Collapsible>
@@ -257,7 +303,7 @@ export function DashboardClient({ userEmail }: { userEmail: string }) {
 
 function OrderCard({
   o, busy, encaisserOpen, onEncaisserToggle, onMarkPaid, onMarkPrepared,
-  confirmCancel, onCancelToggle, onCancel,
+  confirmCancel, onCancelToggle, onCancel, boutique, busyId, onMarkRemis,
 }: {
   o: SvcOrder
   busy: boolean
@@ -268,6 +314,9 @@ function OrderCard({
   confirmCancel: boolean
   onCancelToggle: () => void
   onCancel: (id: string) => void
+  boutique?: BoutiqueSale[]
+  busyId: string | null
+  onMarkRemis: (saleId: string, remis: boolean) => void
 }) {
   const prepared = !!o.prepared_at
   const toCollect = isToCollect(o)
@@ -313,6 +362,15 @@ function OrderCard({
         <div style={S.notes}>{notes.map((n, i) => <div key={i}>{n}</div>)}</div>
       )}
 
+      {/* PS-34 — achats Boutique du même enfant, même jour de service */}
+      {boutique && boutique.length > 0 && (
+        <div style={S.boutiqueBox}>
+          {boutique.map((v) => (
+            <BoutiqueLine key={v.id} v={v} busy={busyId === v.id} onMarkRemis={onMarkRemis} />
+          ))}
+        </div>
+      )}
+
       <div style={S.cardActions}>
         <label style={S.prepLabel}>
           <input type="checkbox" checked={prepared} disabled={busy} onChange={(e) => onMarkPrepared(o.id, e.target.checked)} style={S.checkbox} />
@@ -346,6 +404,25 @@ function OrderCard({
           )}
       </div>
       <div style={S.orderNum}>{o.order_number}</div>
+    </div>
+  )
+}
+
+// PS-34 — une vente Boutique : « 🛍️ Boutique : 2× Gaufre · wallet ✅ » + case « Remis ».
+function BoutiqueLine({ v, busy, onMarkRemis }: {
+  v: BoutiqueSale; busy: boolean; onMarkRemis: (saleId: string, remis: boolean) => void
+}) {
+  const remis = !!v.remis_at
+  return (
+    <div style={S.boutiqueLine}>
+      <span style={{ flex: 1, opacity: remis ? 0.6 : 1 }}>
+        🛍️ Boutique : {boutiqueItemsText(v)} · {boutiqueModeLabel(v.payment_mode)}
+        {v.payment_mode === "jeton" && v.jeton_qty ? ` ${v.jeton_qty}` : v.total_cents > 0 ? ` · ${euro(v.total_cents)}` : ""}
+      </span>
+      <label style={S.prepLabel}>
+        <input type="checkbox" checked={remis} disabled={busy} onChange={(e) => onMarkRemis(v.id, e.target.checked)} style={S.checkbox} />
+        Remis
+      </label>
     </div>
   )
 }
@@ -416,5 +493,7 @@ const S: Record<string, React.CSSProperties> = {
   lightRow: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 10px", background: "var(--bg-alt)", borderRadius: 8, marginBottom: 4, fontSize: 14 },
   collapseHead: { width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", background: "none", border: "none", padding: "10px 0", fontSize: 14, fontWeight: 700, cursor: "pointer" },
   collapseHint: { fontSize: 11, fontWeight: 400, color: "var(--ink-soft)" },
+  boutiqueBox: { marginTop: 8, background: "var(--bg-alt)", borderRadius: 10, padding: "4px 10px" },
+  boutiqueLine: { display: "flex", alignItems: "center", gap: 8, fontSize: 14, borderTop: "1px dashed var(--border)", padding: "2px 0" },
   histLink: { display: "block", textAlign: "center", marginTop: 24, fontSize: 14, color: "var(--accent)", textDecoration: "none" },
 }

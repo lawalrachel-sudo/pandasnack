@@ -4,6 +4,7 @@ import { requireAdmin } from "@/lib/auth/admin"
 import { resolveServiceNav } from "@/lib/service-nav"
 import { getSupabaseAdmin } from "@/lib/supabase/admin"
 import { notesHaveSauce } from "@/lib/menu-options"
+import { loadBoutiqueSales } from "@/lib/service-boutique"
 
 export const dynamic = "force-dynamic"
 
@@ -44,7 +45,7 @@ export async function GET(req: NextRequest) {
   }
   const slots = (slotsRaw || []) as Array<{ id: string; service_date: string; day_type: string; orders_cutoff_at: string | null; delivery_points: { name: string } | null }>
   if (slots.length === 0) {
-    return NextResponse.json({ slot: null, nav: { prev: null, next: null }, orders: [] })
+    return NextResponse.json({ slot: null, nav: { prev: null, next: null }, orders: [], boutique: [] })
   }
 
   // Date résolue + navigation ‹ › (pure, testée). Les jours de stage (pandattitude) en font partie.
@@ -64,7 +65,7 @@ export async function GET(req: NextRequest) {
         id, prenom_libre, quantity, notes, formula_choices, topping_ids, bubble_sirop_id, bubble_perles_id, bubble_the_id,
         menu_formulas(name),
         catalog_items(name, sku, category_id, allergens),
-        profils(prenom, classe, notes_allergies)
+        profils(id, prenom, classe, notes_allergies)
       )
     `)
     .eq("service_slot_id", slot.id)
@@ -107,6 +108,7 @@ export async function GET(req: NextRequest) {
       account_id: o.accounts?.id || null,
       is_test: !!o.accounts?.is_test,
       child_prenom: withProfil?.profils?.prenom || withProfil?.prenom_libre || o.accounts?.nom_compte || null,
+      child_profil_id: withProfil?.profils?.id || null,
       child_classe: withProfil?.profils?.classe || null,
       notes_allergies: withProfil?.profils?.notes_allergies || null,
       parent_nom: o.accounts?.nom_compte || null,
@@ -133,6 +135,12 @@ export async function GET(req: NextRequest) {
     }
   })
 
+  // PS-34 — ventes Boutique du même jour de SERVICE (précommandes comptoir comprises),
+  // nettes des annulations, avec l'état « Remis ». Même source que la Feuille de route.
+  // Non bloquant : une erreur Boutique ne doit jamais vider le Service du jour.
+  const { sales: boutique, error: bErr } = await loadBoutiqueSales(admin, slot.service_date, { withRemis: true })
+  if (bErr) console.error("[admin/service] boutique:", bErr)
+
   return NextResponse.json({
     slot: {
       id: slot.id,
@@ -144,5 +152,7 @@ export async function GET(req: NextRequest) {
     },
     nav,
     orders,
+    boutique,
+    boutique_error: bErr,
   })
 }
