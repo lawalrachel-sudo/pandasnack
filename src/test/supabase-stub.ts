@@ -15,7 +15,7 @@ export interface Call {
 
 export interface QueryContext {
   table: string
-  op: "select" | "insert" | "update" | "delete" | null
+  op: "select" | "insert" | "update" | "upsert" | "delete" | null
   calls: Call[]
   /** Payload du .insert() / .update(). */
   payload?: unknown
@@ -55,7 +55,7 @@ export function makeSupabaseStub(opts: {
     const chain = (method: string) => (...args: unknown[]) => {
       ctx.calls.push({ method, args })
       if (method === "select" && ctx.op === null) ctx.op = "select"
-      if (method === "insert" || method === "update" || method === "delete") {
+      if (method === "insert" || method === "update" || method === "upsert" || method === "delete") {
         ctx.op = method
         ctx.payload = args[0]
       }
@@ -66,7 +66,7 @@ export function makeSupabaseStub(opts: {
     }
 
     for (const m of [
-      "select", "insert", "update", "delete", "eq", "neq", "in", "is", "or", "gt", "gte",
+      "select", "insert", "update", "upsert", "delete", "eq", "neq", "in", "is", "or", "gt", "gte",
       "lt", "lte", "ilike", "like", "order", "limit", "range", "single", "maybeSingle",
     ]) {
       proxy[m] = chain(m)
