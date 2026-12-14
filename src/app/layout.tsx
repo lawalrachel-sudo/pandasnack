@@ -1,14 +1,31 @@
 import type { Metadata, Viewport } from "next"
-import { Fredoka, Nunito } from "next/font/google"
+import localFont from "next/font/local"
 import "./globals.css"
 import { LayoutClient } from "@/components/LayoutClient"
 import { ImpersonationBanner } from "@/components/ImpersonationBanner"
 
-// PS-01 Opération Beauty — polices chargées UNE fois ici (next/font/google, self-hosted au build).
-// Fredoka = titres / noms d'items / prix / boutons (token --font-display, classe `font-display`).
-// Nunito = corps de texte (token --font-body, appliqué sur body dans globals.css).
-const fredoka = Fredoka({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-fredoka", display: "swap" })
-const nunito = Nunito({ subsets: ["latin"], weight: ["400", "600", "700", "800"], variable: "--font-nunito", display: "swap" })
+// PS-01 Opération Beauty — polices chargées UNE fois ici.
+// PS-35 — auto-hébergées (next/font/local) : le build ne télécharge plus rien chez Google Fonts
+// (échecs de build Vercel du 09/12 et du 14/12). Fichiers woff2 VARIABLES, sous-ensemble latin,
+// issus de @fontsource-variable/{fredoka,nunito} 5.3.1 (OFL 1.1, licences dans src/app/fonts/).
+// Fredoka = titres / noms d'items / prix / boutons (token --font-display, classe `font-display`),
+//   axe wght 300–700 (couvre 400/500/600/700).
+// Nunito = corps de texte (token --font-body, appliqué sur body dans globals.css),
+//   axe wght 200–1000 (couvre 400/600/700/800).
+const fredoka = localFont({
+  src: "./fonts/fredoka-latin-wght-normal.woff2",
+  weight: "300 700",
+  style: "normal",
+  variable: "--font-fredoka",
+  display: "swap",
+})
+const nunito = localFont({
+  src: "./fonts/nunito-latin-wght-normal.woff2",
+  weight: "200 1000",
+  style: "normal",
+  variable: "--font-nunito",
+  display: "swap",
+})
 
 export const metadata: Metadata = {
   title: "Panda Snack — Commande en ligne",
