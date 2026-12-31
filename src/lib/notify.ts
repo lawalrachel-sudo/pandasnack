@@ -10,8 +10,8 @@ import { itemLine, type SvcItem } from "@/lib/service-du-jour"
 //   - jamais bloquante : toute erreur est loggée en console.error, la commande continue,
 //   - désactivée proprement si RESEND_API_KEY manque (log explicite, pas d'erreur).
 
-const NOTIFY_FROM = "Panda Snack <team@pandasnack.online>"
-const NOTIFY_TO_DEFAULT = "secretariat@pandattitude.com"
+export const NOTIFY_FROM = "Panda Snack <team@pandasnack.online>"
+export const NOTIFY_TO_DEFAULT = "secretariat@pandattitude.com"
 
 // PS-06d — garde anti-rattrapage : au-delà de ce délai entre la création de la commande et
 // l'appel de notifyNewOrder, on considère que c'est un rattrapage silencieux (code déployé

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { createServerSupabase as createClient } from "@/lib/supabase/server"
 import { notifyNewOrder } from "@/lib/notify"
 import { checkGouterStock } from "@/lib/gouters-server"
+import { CGV_REFUS, needsLegalAcceptance } from "@/lib/legal"
 import { resolveOrigin } from "@/lib/origin"
 
 // POST /api/checkout-multi — Brief 3-E B-γ : paiement multi-orders en 1 session Stripe
@@ -39,8 +40,9 @@ export async function POST(req: NextRequest) {
 
     // Get account + panda_id (pour metadata Stripe)
     const { data: account } = await supabase
-      .from("accounts").select("id, panda_id").eq("auth_user_id", user.id).single()
+      .from("accounts").select("id, panda_id, cgu_version").eq("auth_user_id", user.id).single()
     if (!account) return NextResponse.json({ error: "Compte introuvable" }, { status: 404 })
+    if (needsLegalAcceptance(account.cgu_version)) return NextResponse.json(CGV_REFUS, { status: 403 })
 
     // PS-31 — goûters précommandés : stock encore suffisant au moment du paiement ?
     const manque = await checkGouterStock(supabase, orderIds)

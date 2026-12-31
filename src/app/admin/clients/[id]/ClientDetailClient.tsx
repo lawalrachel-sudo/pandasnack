@@ -21,7 +21,7 @@ function dt(iso: string) { return new Date(iso).toLocaleDateString("fr-FR", { da
 function jour(iso: string | null) { return iso ? new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "2-digit" }) : "—" }
 
 const TX_LABEL: Record<string, string> = {
-  credit_purchase: "Recharge CB", credit_stripe: "Recharge CB", debit_order: "Commande",
+  retractation: "Rétractation", credit_purchase: "Recharge CB", credit_stripe: "Recharge CB", debit_order: "Commande",
   refund: "Remboursement", adjustment: "Crédit comptoir",
 }
 const STATUS_LABEL: Record<string, string> = { paid: "payé", pending_payment: "en attente", cancelled: "annulé" }

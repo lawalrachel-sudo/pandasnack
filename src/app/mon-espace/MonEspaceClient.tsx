@@ -20,6 +20,7 @@ const TX_LABELS: Record<string, { label: string; color: string }> = {
   credit_stripe: { label: "Recharge CB", color: "#166534" },
   debit_order: { label: "Commande", color: "#DC2626" },
   refund: { label: "Remboursement", color: "#0E7490" },
+  retractation: { label: "Rétractation", color: "#0E7490" },
   adjustment: { label: "Ajustement", color: "#6B7280" },
   // PS-08b — débits/remboursements comptoir (Panda Wallet au comptoir).
   debit_boutique: { label: "Comptoir", color: "#DC2626" },
@@ -646,6 +647,12 @@ export function MonEspaceClient({ account, profils, wallet, walletTransactions, 
           <p className="text-sm text-center mb-4" style={{ color: "var(--ink-soft)" }}>
             Tu peux aussi recharger en espèces ou virement —{" "}
             <Link href="/contact" className="font-bold underline" style={{ color: "var(--accent)" }}>contacte-nous</Link>
+          </p>
+
+          {/* PS-37 — rétractation d'une recharge en ligne (14 jours) */}
+          <p className="text-sm text-center mb-4" style={{ color: "var(--ink-soft)" }}>
+            Recharge en ligne de moins de 14 jours :{" "}
+            <Link href="/retractation" className="focus-ring font-bold underline" style={{ color: "var(--accent)" }}>Renoncer au contrat ici</Link>
           </p>
 
           <h2 className="font-bold text-sm mb-2" style={{ color: "var(--ink)" }}>Historique</h2>

@@ -3,6 +3,7 @@ import { createServerSupabase as createClient } from "@/lib/supabase/server"
 import { notifyNewOrder } from "@/lib/notify"
 import { checkGouterStock } from "@/lib/gouters-server"
 import { resolveOrigin } from "@/lib/origin"
+import { CGV_REFUS, needsLegalAcceptance } from "@/lib/legal"
 
 // POST /api/checkout-order
 // Body: { orderId: string, paymentMethod: "wallet" | "card" | "wallet_card" }
@@ -79,6 +80,10 @@ export async function POST(req: NextRequest) {
     if (!["wallet", "card", "wallet_card"].includes(paymentMethod)) {
       return NextResponse.json({ error: "Mode de paiement invalide" }, { status: 400 })
     }
+
+    const { data: account } = await supabase
+      .from("accounts").select("cgu_version").eq("auth_user_id", user.id).maybeSingle()
+    if (account && needsLegalAcceptance(account.cgu_version)) return NextResponse.json(CGV_REFUS, { status: 403 })
 
     // ========================================================================
     // ATOMIC PAYMENT PROCESSING via RPC

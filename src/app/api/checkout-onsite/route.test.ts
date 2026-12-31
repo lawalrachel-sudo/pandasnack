@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({ user: null as StubClient | null, notify: vi.fn
 vi.mock("@/lib/supabase/server", () => ({ createServerSupabase: async () => mocks.user }))
 vi.mock("@/lib/notify", () => ({ notifyNewOrder: (id: string) => mocks.notify(id) }))
 
+import { CURRENT_CGU_VERSION } from "@/lib/legal"
 import { POST } from "./route"
 
 const ACCOUNT = "acc-1"
@@ -15,7 +16,7 @@ function setup(before: Array<{ id: string; payment_method: string | null }>, upd
   mocks.user = makeSupabaseStub({
     user: USER,
     resolve: (ctx: QueryContext) => {
-      if (ctx.table === "accounts") return { data: { id: ACCOUNT, source_group: "pandattitude" } }
+      if (ctx.table === "accounts") return { data: { id: ACCOUNT, source_group: "pandattitude", cgu_version: CURRENT_CGU_VERSION } }
       if (ctx.table === "orders") {
         if (ctx.op === "update") return { data: updated }
         return { data: before } // le select "before"

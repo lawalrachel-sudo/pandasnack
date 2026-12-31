@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { createServerSupabase as createClient } from "@/lib/supabase/server"
 import { notifyNewOrder } from "@/lib/notify"
 import { checkGouterStock } from "@/lib/gouters-server"
+import { CGV_REFUS, needsLegalAcceptance } from "@/lib/legal"
 
 // POST /api/checkout-onsite — §7 : confirmation "Payer sur place (CB/espèces)"
 // Réservé aux comptes pandattitude. La commande part en cuisine SANS paiement en ligne :
@@ -23,8 +24,9 @@ export async function POST(req: NextRequest) {
 
     // Compte + garde métier : l'option sur place est exclusive à pandattitude.
     const { data: account } = await supabase
-      .from("accounts").select("id, source_group").eq("auth_user_id", user.id).single()
+      .from("accounts").select("id, source_group, cgu_version").eq("auth_user_id", user.id).single()
     if (!account) return NextResponse.json({ error: "Compte introuvable" }, { status: 404 })
+    if (needsLegalAcceptance(account.cgu_version)) return NextResponse.json(CGV_REFUS, { status: 403 })
     if (account.source_group !== "pandattitude") {
       return NextResponse.json({ error: "Paiement sur place non disponible" }, { status: 403 })
     }

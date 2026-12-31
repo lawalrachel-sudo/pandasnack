@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { createServerSupabase as createClient } from "@/lib/supabase/server"
 import { getStripe } from "@/lib/stripe"
 import { resolveOrigin } from "@/lib/origin"
+import { CGV_REFUS, needsLegalAcceptance } from "@/lib/legal"
 
 // POST /api/recharger — create Stripe Checkout session for wallet recharge
 export async function POST(req: NextRequest) {
@@ -23,12 +24,14 @@ export async function POST(req: NextRequest) {
 
     const { data: account } = await supabase
       .from("accounts")
-      .select("id, iban")
+      .select("id, iban, cgu_version")
       .eq("auth_user_id", user.id)
       .single()
     if (!account) {
       return NextResponse.json({ error: "Compte introuvable" }, { status: 404 })
     }
+
+    if (needsLegalAcceptance(account.cgu_version)) return NextResponse.json(CGV_REFUS, { status: 403 })
 
     // PS-09b §0 — un IBAN de remboursement est requis avant toute première recharge.
     if (!account.iban) {
