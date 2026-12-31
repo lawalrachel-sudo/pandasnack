@@ -2,13 +2,20 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
+import { usePathname } from "next/navigation"
 import { createClient } from "@/lib/supabase/client"
 import { CURRENT_CGU_VERSION, needsLegalAcceptance } from "@/lib/legal"
 
 // Modal bloquante affichée si user connecté + cgu_version DB ≠ CURRENT_CGU_VERSION.
 // Garantit la traçabilité juridique (preuve d'acceptation horodatée + versionnée
 // par compte). Pas de dismiss : on ne peut continuer qu'en acceptant.
+// PS-37 — les pages légales et /retractation restent lisibles sans avoir accepté, et le parent
+// peut refuser : plus d'accès au service, solde remboursé sur demande (CGV art. 18).
+const PAGES_LIBRES = ["/cgv", "/cgu", "/mentions-legales", "/retractation"]
+
 export default function LegalAcceptanceGate() {
+  const pathname = usePathname()
+  const [refus, setRefus] = useState(false)
   const [needsAcceptance, setNeedsAcceptance] = useState(false)
   const [userId, setUserId] = useState<string | null>(null)
   const [accepted, setAccepted] = useState(false)
@@ -67,7 +74,7 @@ export default function LegalAcceptanceGate() {
     }
   }
 
-  if (!needsAcceptance) return null
+  if (!needsAcceptance || PAGES_LIBRES.some((p) => pathname?.startsWith(p))) return null
 
   return (
     <div
@@ -151,6 +158,19 @@ export default function LegalAcceptanceGate() {
         >
           {submitting ? "Enregistrement…" : "Valider"}
         </button>
+
+        {!refus ? (
+          <button type="button" onClick={() => setRefus(true)} className="focus-ring w-full min-h-11 mt-2 text-sm underline" style={{ color: "var(--ink-soft)" }}>
+            Je refuse
+          </button>
+        ) : (
+          <p role="status" className="text-sm mt-4 p-3 rounded-lg leading-relaxed" style={{ background: "var(--bg-alt)", color: "var(--ink)" }}>
+            Sans votre accord, il n&apos;est plus possible de commander ni de recharger le Panda Wallet.
+            L&apos;argent versé et non dépensé vous est remboursé sous 30 jours, sur demande à{" "}
+            <a href="mailto:team@pandasnack.online?subject=Remboursement%20de%20mon%20Panda%20Wallet" className="focus-ring underline font-semibold" style={{ color: "var(--accent)" }}>team@pandasnack.online</a>.
+            Vous pouvez encore changer d&apos;avis en cochant la case ci-dessus.
+          </p>
+        )}
       </div>
     </div>
   )

@@ -40,7 +40,7 @@ export default async function CGUPage() {
 
           <h2 id="compte" className="text-base font-bold mt-6 mb-2 scroll-mt-20">2. Compte utilisateur</h2>
           <p className="text-sm mb-3">
-            Chaque famille dispose d&apos;un compte unique lié à une adresse e-mail. L&apos;utilisateur est
+            Chaque famille dispose d&apos;un compte unique lié à une adresse e-mail, ouvert par un parent ou un responsable légal majeur. L&apos;utilisateur est
             responsable de la confidentialité de son mot de passe. Un compte peut gérer plusieurs enfants.
           </p>
 
@@ -56,8 +56,8 @@ export default async function CGUPage() {
           <p className="text-sm mb-3">
             Nous collectons uniquement les données nécessaires au service : nom, e-mail, enfants, et l&apos;IBAN
             (utilisé uniquement pour les remboursements, jamais pour un prélèvement). Les données de paiement sont
-            traitées par Stripe et ne sont jamais stockées sur nos serveurs. Conformément au RGPD, tu peux demander
-            l&apos;accès, la modification ou la suppression de tes données à team@pandasnack.online.
+            traitées par Stripe et ne sont jamais stockées sur nos serveurs. Conformément au RGPD, vous pouvez demander
+            l&apos;accès, la modification ou la suppression de vos données à team@pandasnack.online.
           </p>
 
           <h2 id="pi" className="text-base font-bold mt-6 mb-2 scroll-mt-20">5. Propriété intellectuelle</h2>
@@ -73,7 +73,7 @@ export default async function CGUPage() {
           </p>
 
           <p className="text-xs mt-8" style={{ color: "var(--ink-soft)" }}>
-            Dernière mise à jour : 28 septembre 2026 · La Tribe Corp SARL · Martinique
+            Dernière mise à jour : 31 décembre 2026 · La Tribe Corp SARL · Martinique
           </p>
         </div>
       </div>

@@ -55,6 +55,8 @@ export function LayoutClient({ children }: { children: React.ReactNode }) {
       <Link href="/cgu" className="focus-ring underline" style={{ color: "var(--ink-soft)" }}>CGU</Link>
       {" · "}
       <Link href="/mentions-legales" className="focus-ring underline" style={{ color: "var(--ink-soft)" }}>Mentions légales</Link>
+      {" · "}
+      <Link href="/retractation" className="focus-ring underline" style={{ color: "var(--ink-soft)" }}>Renoncer au contrat ici</Link>
       {!isAdmin && <div className="mt-2"><LayoutToggle /></div>}
     </footer>
   )
